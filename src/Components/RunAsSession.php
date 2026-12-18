@@ -23,6 +23,9 @@ class RunAsSession
     /**
      * @param int|string|null $appId
      * @param int|string|null $userId
+     *
+     * @return string|null Why the run-as identity has no role, or null when it has one, is an
+     *                     admin, or no identity is set.
      */
     public static function apply($appId = null, $userId = null)
     {
@@ -44,7 +47,7 @@ class RunAsSession
         }
 
         if (empty($appId)) {
-            return;
+            return null;
         }
 
         // Populates app.id, role (+ role.services for RBAC), user, and lookups.
@@ -57,12 +60,33 @@ class RunAsSession
             Session::setApiKey($apiKey);
         }
 
-        if (empty(Session::get('role.id'))) {
-            Log::warning(
-                'Scheduled run-as identity (app_id=' . var_export($appId, true) .
-                ', user_id=' . var_export($userId, true) . ') resolved no role; ' .
-                'internal platform.api calls will be denied. Check the app has a default role.'
-            );
+        if (!empty(Session::get('role.id')) || Session::isSysAdmin()) {
+            return null;
         }
+
+        $message = static::noRoleMessage($appId, $userId);
+        Log::warning($message);
+
+        return $message;
+    }
+
+    /**
+     * @param int      $appId
+     * @param int|null $userId
+     *
+     * @return string
+     */
+    protected static function noRoleMessage($appId, $userId)
+    {
+        $app = "app '" . App::getCachedInfo($appId, 'name', $appId) . "' (id $appId)";
+        $refused = 'Calls that the task\'s script makes to other services are refused. ';
+        if (empty($userId)) {
+            return "Scheduled task runs through $app, which has no default role. " . $refused .
+                'Give the app a default role, or run the task through an app that has one.';
+        }
+
+        return "Scheduled task runs as user id $userId through $app, but no role is assigned to the user for " .
+            'this app and the app has no default role. ' . $refused .
+            'Assign the user a role for this app, or run the task through an app the user has a role for.';
     }
 }
