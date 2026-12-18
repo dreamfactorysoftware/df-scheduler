@@ -28,6 +28,9 @@ class ScheduledRequest extends Command
     /** @var string */
     protected $signature = 'df:scheduled-request {data?} {--verb=get} {--service=system} {--resource=} {--format=json} {--app-id=} {--user-id=}';
 
+    /** @var string|null Why the run-as identity has no role */
+    protected $runAsWarning = null;
+
     /** @var string */
     protected $description = 'Perform a scheduled request on a service, optionally under a run-as identity.';
 
@@ -63,8 +66,10 @@ class ScheduledRequest extends Command
 
             $this->info(print_r($result, true));
             $this->info('Request complete!');
+            $this->printRunAsWarning();
         } catch (\Exception $e) {
             $this->error($e->getMessage());
+            $this->printRunAsWarning();
             throw new InternalServerErrorException($e->getMessage());
         }
     }
@@ -75,6 +80,18 @@ class ScheduledRequest extends Command
      */
     protected function establishRunAsSession()
     {
-        RunAsSession::apply($this->option('app-id') ?: null, $this->option('user-id') ?: null);
+        $this->runAsWarning = RunAsSession::apply($this->option('app-id') ?: null, $this->option('user-id') ?: null);
+    }
+
+    /**
+     * Prints why the run-as identity has no role, after the request's own output, so that it is kept in the
+     * task's log when the run fails and the log's first line stays the request's result.
+     */
+    protected function printRunAsWarning()
+    {
+        if (!empty($this->runAsWarning)) {
+            $this->warn($this->runAsWarning);
+            $this->runAsWarning = null;
+        }
     }
 }
