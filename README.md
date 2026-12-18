@@ -37,6 +37,12 @@ otherwise `schedule:run` starts twice a minute and tasks can run twice.
 ([sys_get_temp_dir](https://www.php.net/manual/en/function.sys-get-temp-dir.php)) 
 to `your/instance/path/storage/logs/tmp` using TMPDIR env variable.
 
+## Task values on the command line
+
+Each task runs as `php artisan df:scheduled-request` with the payload, verb, service and resource (component) as
+separate command line arguments. Values are passed as they are stored, so a component or payload can contain quotes,
+spaces and other characters. Text such as `"${:NAME}"` in a value is passed as written.
+
 ## Overlapping runs
 
 A task does not start while its previous run is still going. During a run the scheduler holds a lock for the
