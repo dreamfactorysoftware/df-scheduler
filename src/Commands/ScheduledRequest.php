@@ -5,6 +5,7 @@ namespace DreamFactory\Core\Scheduler\Commands;
 use DreamFactory\Core\Enums\DataFormats;
 use DreamFactory\Core\Exceptions\InternalServerErrorException;
 use DreamFactory\Core\Scheduler\Components\RunAsSession;
+use DreamFactory\Core\Statistics\StatContext;
 use DreamFactory\Core\Utility\FileUtilities;
 use Illuminate\Console\Command;
 use ServiceManager;
@@ -57,6 +58,7 @@ class ScheduledRequest extends Command
             // call the target service directly. The run-as role scopes the
             // script's *internal* platform.api calls (handleServiceRequest checks
             // permissions against the session we just set up).
+            static::markOrigin();
             $result = ServiceManager::handleRequest($service, $verb, $resource, [], [], $data, $format, false);
 
             if ($result->getStatusCode() >= 300) {
@@ -92,6 +94,21 @@ class ScheduledRequest extends Command
         if (!empty($this->runAsWarning)) {
             $this->warn($this->runAsWarning);
             $this->runAsWarning = null;
+        }
+    }
+
+    /**
+     * Request statistics (request statistics for administrators and licence reports): service calls of this run are
+     * recorded as started by the scheduler. No-op when the installed df-core has no request statistics.
+     */
+    protected static function markOrigin()
+    {
+        if (!class_exists(StatContext::class)) {
+            return;
+        }
+        try {
+            StatContext::consoleOrigin('scheduler');
+        } catch (\Throwable $e) {
         }
     }
 }
