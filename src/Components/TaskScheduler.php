@@ -8,6 +8,7 @@ use DreamFactory\Core\Scheduler\Models\SchedulerTask;
 use DreamFactory\Core\Scheduler\Models\TaskLog;
 use DreamFactory\Core\Scheduler\Models\TaskRun;
 use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Support\ProcessUtils;
 use Illuminate\Support\Str;
 
 class TaskScheduler
@@ -29,7 +30,8 @@ class TaskScheduler
         $verb = VerbsMask::toString($task->verb_mask);
         $serviceName = \ServiceManager::getServiceById($task->service_id)->getName();
         $component = $task->component;
-        $commandOptions = '--format=JSON --verb=' . $verb . ' --service=' . $serviceName . ' --resource=' . $component;
+        $commandOptions = '--format=JSON --verb=' . static::argument($verb) . ' --service=' . static::argument($serviceName) .
+            ' --resource=' . static::argument($component);
 
         // Optional run-as identity: when set, the task runs under a real session
         // (role + lookups) instead of the legacy session-less context. Ints only,
@@ -61,7 +63,7 @@ class TaskScheduler
             $state = new \stdClass();
 
             app(Schedule::class)
-                ->command('df:scheduled-request \'' . $data . '\' ' . $commandOptions)
+                ->command('df:scheduled-request ' . static::quoted($data) . ' ' . $commandOptions)
                 ->cron('*/' . $task->frequency . ' * * * *')
                 ->withoutOverlapping($task->overlapLockMinutes())
                 ->sendOutputTo($logFilePath)
@@ -91,6 +93,33 @@ class TaskScheduler
                     }
                 });
         }
+    }
+
+    /**
+     * A task value as one command line argument: letters, digits and _ . , : / @ + = - as they are, anything else
+     * quoted for the shell.
+     *
+     * @param mixed $value
+     * @return string
+     */
+    public static function argument($value)
+    {
+        $value = (string)$value;
+
+        return preg_match('#^[A-Za-z0-9_.,:/@+=-]*\z#', $value) ? $value : static::quoted($value);
+    }
+
+    /**
+     * A value quoted for the shell. The scheduler runs command lines through Symfony Process, which replaces
+     * "${:NAME}" with the value of the environment variable NAME; "${" is written as "$''{", which the shell reads as
+     * the same text, so the value arrives as stored.
+     *
+     * @param mixed $value
+     * @return string
+     */
+    public static function quoted($value)
+    {
+        return str_replace('${', "\$''{", ProcessUtils::escapeArgument((string)$value));
     }
 
     /**
